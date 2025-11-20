@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>EDM Broken Chord Arp Generator</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #050710;
+      color: #f7f7ff;
+      display: flex;
+      justify-content: center;
+      padding: 32px 16px;
+    }
+    .app {
+      width: 100%;
+      max-width: 900px;
+      background: radial-gradient(circle at top, #222644, #050710 60%);
+      border-radius: 24px;
+      padding: 24px 24px 32px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    h1 {
+      font-size: 1.8rem;
+      margin-bottom: 4px;
+    }
+    h2 {
+      font-size: 1.1rem;
+      margin-top: 20px;
+      margin-bottom: 8px;
+      opacity: 0.9;
+    }
+    p.subtitle {
+      margin-top: 0;
+      color: #b5b8ff;
+      font-size: 0.9rem;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 16px;
+      margin-top: 16px;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      font-size: 0.85rem;
+      gap: 4px;
+    }
+    select, input[type="number"] {
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(3,6,20,0.9);
+      color: #f7f7ff;
+      outline: none;
+    }
+    select:focus, input[type="number"]:focus {
+      border-color: #6b7fff;
+      box-shadow: 0 0 0 1px rgba(107,127,255,0.5);
+    }
+    .buttons {
+      margin-top: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    button {
+      border-radius: 999px;
+      border: none;
+      padding: 9px 16px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.06s ease, box-shadow 0.06s ease, background 0.1s ease;
+    }
+    button.primary {
+      background: linear-gradient(135deg, #7f5dff, #ff5dc8);
+      color: #fff;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.5);
+    }
+    button.secondary {
+      background: rgba(9,12,32,0.9);
+      color: #f7f7ff;
+      border: 1px solid rgba(255,255,255,0.15);
+    }
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 26px rgba(0,0,0,0.55);
+    }
+    button:active {
+      transform: translateY(0);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    }
+    .output {
+      margin-top: 24px;
+      padding: 16px 18px;
+      border-radius: 16px;
+      background: rgba(4,7,25,0.9);
+      border: 1px solid rgba(255,255,255,0.08);
+      max-height: 280px;
+      overflow: auto;
+      font-family: "JetBrains Mono", "Fira Code", monospace;
+      font-size: 0.8rem;
+      white-space: pre;
+    }
+    .tagline {
+      margin-top: 12px;
+      font-size: 0.8rem;
+      color: #9ca3ff;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.7rem;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(127,93,255,0.2);
+      color: #e0e3ff;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>EDM Broken Chord Arp Generator</h1>
+    <p class="subtitle">
+      Generates randomized EDM-style broken chord melodies and exports them as a MIDI file you can drop into Ableton.
+    </p>
+    <div class="chip">Prototype · Browser-based · MIDI export</div>
+
+    <h2>Settings</h2>
+    <div class="controls">
+      <label>
+        Key
+        <select id="keySelect">
+          <option>C</option><option>C#</option><option>D</option><option>D#</option>
+          <option>E</option><option>F</option><option>F#</option><option>G</option>
+          <option>G#</option><option>A</option><option>A#</option><option>B</option>
+        </select>
+      </label>
+      <label>
+        Mode
+        <select id="modeSelect">
+          <option value="minor">Minor</option>
+          <option value="major">Major</option>
+        </select>
+      </label>
+      <label>
+        BPM
+        <input id="bpmInput" type="number" value="128" min="60" max="200" />
+      </label>
+      <label>
+        Bars
+        <input id="barsInput" type="number" value="4" min="1" max="64" />
+      </label>
+      <label>
+        Base Octave (root)
+        <input id="octaveInput" type="number" value="4" min="1" max="7" />
+      </label>
+    </div>
+
+    <div class="buttons">
+      <button class="primary" id="generateBtn">🎲 Generate Melody</button>
+      <button class="secondary" id="downloadMidiBtn">💾 Download MIDI</button>
+    </div>
+
+    <h2>Generated Pattern</h2>
+    <div id="output" class="output">
+      <!-- Note breakdown will appear here -->
+    </div>
+
+    <p class="tagline">
+      Workflow: Generate → Download MIDI → Drag into Ableton MIDI track → Adjust notes in piano roll.
+    </p>
+  </div>
+
+  <script>
+    // --- Music theory helpers -------------------------------------------------
+
+    const NOTE_TO_PC = {
+      "C":0, "C#":1, "D":2, "D#":3, "E":4, "F":5,
+      "F#":6, "G":7, "G#":8, "A":9, "A#":10, "B":11
+    };
+    const PC_TO_NOTE = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+
+    function buildScale(rootPc, mode) {
+      const MAJOR = [0,2,4,5,7,9,11];
+      const MINOR = [0,2,3,5,7,8,10];
+      const pattern = mode === "major" ? MAJOR : MINOR;
+      return pattern.map(x => (rootPc + x) % 12);
+    }
+
+    function pcToMidi(pc, octave) {
+      // MIDI: C-1 = 0 => C0 = 12, C4 = 60, etc.
+      return 12 * (octave + 1) + pc;
+    }
+
+    function midiToName(m) {
+      const pc = m % 12;
+      const octave = Math.floor(m / 12) - 1;
+      return PC_TO_NOTE[pc] + octave;
+    }
+
+    function buildTriad(scalePcs, degree, baseOctave) {
+      // degree: 1-7
+      const i = (degree - 1) % 7;
+      const pcs = [
+        scalePcs[i],
+        scalePcs[(i + 2) % 7],
+        scalePcs[(i + 4) % 7]
+      ];
+      const notes = [];
+      let prev = null;
+      for (let j = 0; j < pcs.length; j++) {
+        let n = pcToMidi(pcs[j], baseOctave);
+        if (prev !== null) {
+          while (n < prev) n += 12;
+        }
+        notes.push(n);
+        prev = n;
+      }
+      return notes; // [root, third, fifth] ascending-ish
+    }
+
+    // --- Arp pattern logic ----------------------------------------------------
+
+    function buildBrokenChordPattern(triad) {
+      // triad = [root, third, fifth]
+      const [root, third, fifth] = triad;
+      const rootHi = root + 12;
+      const thirdHi = third + 12;
+      const fifthHi = fifth + 12;
+
+      // Classic EDM-style 8-step pattern across octaves:
+      return [
+        root,      // step 1: root low
+        fifth,     // step 2: fifth low
+        thirdHi,   // step 3: third high
+        fifthHi,   // step 4: fifth high
+        rootHi,    // step 5: root high
+        fifthHi,   // step 6: fifth high
+        thirdHi,   // step 7: third high
+        fifthHi    // step 8: fifth high
+      ];
+    }
+
+    function chooseChordDegrees(mode, bars) {
+      const degrees = [];
+      if (mode === "minor") {
+        // Favor classic EDM minor progression flavors
+        const palette = [1, 6, 3, 7]; // i, VI, III, VII
+        for (let i = 0; i < bars; i++) {
+          degrees.push(palette[Math.floor(Math.random() * palette.length)]);
+        }
+      } else {
+        // Major – very pop/EDM common: I–V–vi–IV-ish palette
+        const palette = [1, 5, 6, 4];
+        for (let i = 0; i < bars; i++) {
+          degrees.push(palette[Math.floor(Math.random() * palette.length)]);
+        }
+      }
+      return degrees;
+    }
+
+    // --- MIDI writer ----------------------------------------------------------
+
+    // Write value as MIDI variable-length quantity
+    function writeVarLen(value) {
+      let buffer = value & 0x7F;
+      const bytes = [];
+      while ((value >>= 7)) {
+        buffer <<= 8;
+        buffer |= ((value & 0x7F) | 0x80);
+      }
+      while (true) {
+        bytes.push(buffer & 0xFF);
+        if (buffer & 0x80) {
+          buffer >>= 8;
+        } else {
+          break;
+        }
+      }
+      return bytes;
+    }
+
+    function buildMidiFile(events, bpm) {
+      const TICKS_PER_QUARTER = 480;
+      const header = [];
+
+      // MThd header chunk
+      header.push(
+        0x4d, 0x54, 0x68, 0x64, // 'MThd'
+        0x00, 0x00, 0x00, 0x06, // header length
+        0x00, 0x00,             // format 0
+        0x00, 0x01,             // one track
+        (TICKS_PER_QUARTER >> 8) & 0xFF,
+        TICKS_PER_QUARTER & 0xFF
+      );
+
+      // Track chunk
+      const track = [];
+
+      // Tempo meta event
+      const mpqn = Math.round(60000000 / bpm); // microseconds per quarter note
+      const t1 = (mpqn >> 16) & 0xFF;
+      const t2 = (mpqn >> 8) & 0xFF;
+      const t3 = mpqn & 0xFF;
+      track.push(
+        ...writeVarLen(0), // delta
+        0xFF, 0x51, 0x03, t1, t2, t3
+      );
+
+      // Note events from "events" (already delta-encoded)
+      track.push(...events);
+
+      // End of track
+      track.push(
+        ...writeVarLen(0),
+        0xFF, 0x2F, 0x00
+      );
+
+      const trackLen = track.length;
+      const trackHeader = [
+        0x4d, 0x54, 0x72, 0x6b, // 'MTrk'
+        (trackLen >> 24) & 0xFF,
+        (trackLen >> 16) & 0xFF,
+        (trackLen >> 8) & 0xFF,
+        trackLen & 0xFF
+      ];
+
+      const allBytes = [...header, ...trackHeader, ...track];
+      return new Uint8Array(allBytes);
+    }
+
+    function buildNoteEvents(midiNotes, bpm) {
+      const TICKS_PER_QUARTER = 480;
+      const eighthTicks = TICKS_PER_QUARTER / 2;
+      const events = [];
+      const velocityOn = 100;
+      const velocityOff = 64;
+
+      // Monophonic arp: for each note, ON (delta 0), OFF (delta = duration)
+      for (let i = 0; i < midiNotes.length; i++) {
+        const note = midiNotes[i];
+        // Note on, delta 0
+        events.push(...writeVarLen(0));
+        events.push(0x90, note, velocityOn);
+        // Note off after duration
+        events.push(...writeVarLen(eighthTicks));
+        events.push(0x80, note, velocityOff);
+      }
+      return events;
+    }
+
+    // --- UI Wiring ------------------------------------------------------------
+
+    const keySelect = document.getElementById("keySelect");
+    const modeSelect = document.getElementById("modeSelect");
+    const bpmInput = document.getElementById("bpmInput");
+    const barsInput = document.getElementById("barsInput");
+    const octaveInput = document.getElementById("octaveInput");
+
+    const generateBtn = document.getElementById("generateBtn");
+    const downloadMidiBtn = document.getElementById("downloadMidiBtn");
+    const outputEl = document.getElementById("output");
+
+    let lastGeneratedMidiNotes = [];
+    let lastChordDegrees = [];
+    let lastKey = "A";
+    let lastMode = "minor";
+
+    generateBtn.addEventListener("click", () => {
+      const keyName = keySelect.value;
+      const mode = modeSelect.value;
+      const bpm = parseInt(bpmInput.value, 10) || 128;
+      const bars = Math.max(1, Math.min(64, parseInt(barsInput.value, 10) || 4));
+      const baseOctave = Math.max(1, Math.min(7, parseInt(octaveInput.value, 10) || 4));
+
+      const rootPc = NOTE_TO_PC[keyName];
+      const scale = buildScale(rootPc, mode);
+
+      const degrees = chooseChordDegrees(mode, bars);
+      const allNotes = [];
+      const lines = [];
+
+      lines.push(`Key: ${keyName} ${mode}`);
+      lines.push(`BPM: ${bpm}, Bars: ${bars}, Base Octave: ${baseOctave}`);
+      lines.push("");
+      lines.push("Bar breakdown (each line is 8th-note arp across the bar):");
+      lines.push("");
+
+      for (let bar = 0; bar < bars; bar++) {
+        const deg = degrees[bar];
+        const triad = buildTriad(scale, deg, baseOctave);
+        const pattern = buildBrokenChordPattern(triad);
+        allNotes.push(...pattern);
+
+        const noteNames = pattern.map(midiToName).join("  ");
+        lines.push(`Bar ${bar + 1} – Degree ${deg}:  ${noteNames}`);
+      }
+
+      lastGeneratedMidiNotes = allNotes;
+      lastChordDegrees = degrees;
+      lastKey = keyName;
+      lastMode = mode;
+
+      lines.push("");
+      lines.push(`Total notes: ${allNotes.length}`);
+      lines.push("Ready for MIDI export.");
+
+      outputEl.textContent = lines.join("\n");
+    });
+
+    downloadMidiBtn.addEventListener("click", () => {
+      if (!lastGeneratedMidiNotes.length) {
+        alert("Generate a melody first, then download the MIDI.");
+        return;
+      }
+      const bpm = parseInt(bpmInput.value, 10) || 128;
+      const events = buildNoteEvents(lastGeneratedMidiNotes, bpm);
+      const midiBytes = buildMidiFile(events, bpm);
+      const blob = new Blob([midiBytes], { type: "audio/midi" });
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement("a");
+      a.href = url;
+      const safeKey = String(lastKey).replace("#","sharp");
+      a.download = `edm_arp_${safeKey}_${lastMode}_${lastGeneratedMidiNotes.length}notes.mid`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
